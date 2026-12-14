@@ -50,7 +50,7 @@ import { useSafeBack } from '@/lib/use-safe-back'
 import { captureError } from '@/lib/monitoring'
 import { planEndDay, planStartDay, weekStartOf } from '@/lib/plans/week'
 import { hoursBetween, localDateKey } from '@/lib/time/shift-hours'
-import { formatDateDE, formatHours, formatShiftRange, weekdayName } from '@/lib/time/format'
+import { formatDateDE, formatHours, formatHoursClock, formatShiftRange, weekdayName } from '@/lib/time/format'
 
 const DETAIL_SELECT =
   '*, employee:profiles!employee_id(id, full_name, avatar_url), customer:customers(id, name), start_location:operational_locations!start_location_id(id, name, short_code, type, address), destination_location:operational_locations!destination_location_id(id, name, short_code, type, address)'
@@ -213,6 +213,9 @@ export default function PlanDetailScreen() {
           ) : null}
           {plan.is_gastfahrt ? (
             <Row icon={iconBox(<Hotel size={16} color="#7C3AED" />)} label={L('Fahrtart', 'Trip')} value="Gastfahrt" />
+          ) : null}
+          {(plan.gastfahrt_to_minutes ?? 0) + (plan.gastfahrt_from_minutes ?? 0) > 0 ? (
+            <Row icon={iconBox(<Hotel size={16} color="#7C3AED" />)} label={L('Gastfahrt gesamt', 'Guest trips total')} value={`${formatHoursClock(((plan.gastfahrt_to_minutes ?? 0) + (plan.gastfahrt_from_minutes ?? 0)) / 60)} ${L('Std.', 'h')} (${L('zum Dienst', 'to duty')} ${formatHoursClock((plan.gastfahrt_to_minutes ?? 0) / 60)} · ${L('vom Dienst', 'from duty')} ${formatHoursClock((plan.gastfahrt_from_minutes ?? 0) / 60)})`} />
           ) : null}
           {plan.notes ? (
             <Row icon={iconBox(<StickyNote size={16} color="#D97706" />)} label={L('Hinweise', 'Notes')} value={plan.notes} light />

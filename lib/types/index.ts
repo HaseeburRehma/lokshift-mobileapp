@@ -134,6 +134,8 @@ export interface OperationalLocation {
   phone_number?: string | null
   /** RIL100 import: status (Betrieb, stillg., Planung, a.B., Studie) and origin. */
   ril100_status?: string | null
+  /** Station number (IBNR), unique per organisation. */
+  ibnr?: string | null
   source?: string | null
   created_at: string
   updated_at: string
@@ -174,6 +176,9 @@ export interface Plan {
   destination_location_id?: string | null
   // Phase 3 #10 — Gastfahrt
   is_gastfahrt?: boolean
+  /** Gastfahrt zum / vom Dienst in minutes — separate from net_hours. */
+  gastfahrt_to_minutes?: number
+  gastfahrt_from_minutes?: number
   created_at: string
   updated_at: string
   // Joined
@@ -249,6 +254,9 @@ export interface TimeEntry {
   destination_location_id?: string | null
   // Phase 3 #10 — Gastfahrt
   is_gastfahrt?: boolean
+  /** Gastfahrt zum / vom Dienst in minutes — separate from net_hours. */
+  gastfahrt_to_minutes?: number
+  gastfahrt_from_minutes?: number
   created_at: string
   updated_at: string
   // Joined

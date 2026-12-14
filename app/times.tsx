@@ -55,7 +55,7 @@ import { useCorrections } from '@/hooks/useCorrections'
 import { useOrgRules } from '@/hooks/useOrgRules'
 import { getSupabase } from '@/lib/supabase/client'
 import { endDayOffset, entryNetHours, shiftIssueLabel, shiftIssues } from '@/lib/time/shift-hours'
-import { formatDateDE, formatHours, formatShiftRange, formatTimeOfDay } from '@/lib/time/format'
+import { formatDateDE, formatHours, formatHoursClock, formatShiftRange, formatTimeOfDay } from '@/lib/time/format'
 import { dbErrorMessage, entryStatus } from '@/lib/times/entry-status'
 import { sendNotification } from '@/lib/notifications/service'
 import { exportMonatsnachweisPdf } from '@/lib/pdf/monatsnachweis'
@@ -703,6 +703,7 @@ function EntryRow({
           {correctionOpen ? <Pill label={L('Korrektur offen', 'Correction open')} tone={TONE.amber} icon={<FilePen size={11} color={C.amber700} />} /> : null}
           {onBehalf ? <Pill label={L('Stellv.', 'On behalf')} tone={TONE.slate} /> : null}
           {entry.is_gastfahrt ? <Pill label="Gast" tone={TONE.violet} icon={<UserCheck size={11} color={C.violet700} />} /> : null}
+          {(entry.gastfahrt_to_minutes ?? 0) + (entry.gastfahrt_from_minutes ?? 0) > 0 ? <Pill label={`${L('Gastfahrt gesamt', 'Guest trips total')} ${formatHoursClock(((entry.gastfahrt_to_minutes ?? 0) + (entry.gastfahrt_from_minutes ?? 0)) / 60)}`} tone={TONE.violet} /> : null}
         </View>
         {issues.length > 0 ? (
           <Text style={{ marginTop: 4, fontSize: 11, fontWeight: '700', color: C.red600 }}>

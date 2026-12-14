@@ -10,7 +10,7 @@
  *   Änderungsgrund · Direkt freigeben · Doppelerfassung · Speichern
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, View, Text, ScrollView, Pressable, TextInput } from 'react-native'
 import {
   AlertTriangle,
@@ -33,6 +33,7 @@ import { FormField } from './FormField'
 import { toast } from './Toast'
 import { CustomerPicker } from './forms/CustomerPicker'
 import { EmployeePicker } from './forms/EmployeePicker'
+import { GastfahrtFields } from './forms/GastfahrtFields'
 import { OperationalLocationPicker } from './forms/OperationalLocationPicker'
 import { C, IconTile, MicroLabel, SheetHeader, ToggleCard } from './time/ui'
 import { useTranslation } from '@/lib/i18n'
@@ -40,12 +41,15 @@ import { useUser } from '@/lib/user-context'
 import { addDays, calculateShiftTimes, isValidDate, isValidTime, localDateKey, localTimeKey } from '@/lib/time/shift-hours'
 import { breakPeriodFromForm, breakPeriodsToSave, breakStartForForm } from '@/lib/time/zuschlag'
 import { calculateSpesen, spesenTierLabel } from '@/lib/spesen'
+import { missingShiftFields, type ShiftField } from '@/lib/times/required-fields'
 import { formatDateDE, formatEuro, formatHours, formatHoursLong, formatShiftRange } from '@/lib/time/format'
 import { useOrgRules } from '@/hooks/useOrgRules'
 import { getSupabase } from '@/lib/supabase/client'
 import { dbErrorMessage } from '@/lib/times/entry-status'
 import { sendNotification } from '@/lib/notifications/service'
 import type { Plan, TimeEntry } from '@/lib/types'
+
+type RequiredField = ShiftField | 'employee' | 'reason'
 
 interface Props {
   open: boolean
@@ -88,6 +92,8 @@ export function TimeEntrySheet({
   const [startLocationId, setStartLocationId] = useState('')
   const [destinationLocationId, setDestinationLocationId] = useState('')
   const [isGastfahrt, setIsGastfahrt] = useState(false)
+  const [gastTo, setGastTo] = useState(0)
+  const [gastFrom, setGastFrom] = useState(0)
   const [isPlanned, setIsPlanned] = useState(false)
   const [employeeId, setEmployeeId] = useState('')
   const [planId, setPlanId] = useState<string | null>(null)
@@ -96,6 +102,11 @@ export function TimeEntrySheet({
   const [reason, setReason] = useState('')
   const [overlaps, setOverlaps] = useState<TimeEntry[] | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Saving was tapped: missing fields are marked from now on. */
+  const [attempted, setAttempted] = useState(false)
+  const scrollRef = useRef<ScrollView>(null)
+  /** Position of each required field inside the scroll view (employee = top, reason = end). */
+  const fieldY = useRef<Partial<Record<RequiredField, number>>>({})
   const requireReason = isManagerial && !!initial?.submitted_at
 
   // Reset / hydrate fields whenever the modal opens with a different entry.
@@ -116,6 +127,8 @@ export function TimeEntrySheet({
       setStartLocationId(initial.start_location_id ?? '')
       setDestinationLocationId(initial.destination_location_id ?? '')
       setIsGastfahrt(!!initial.is_gastfahrt)
+      setGastTo(initial.gastfahrt_to_minutes ?? 0)
+      setGastFrom(initial.gastfahrt_from_minutes ?? 0)
       setIsPlanned(!!initial.is_planned)
       setEmployeeId(initial.employee_id ?? '')
     } else {
@@ -133,10 +146,13 @@ export function TimeEntrySheet({
       setStartLocationId('')
       setDestinationLocationId('')
       setIsGastfahrt(false)
+      setGastTo(0)
+      setGastFrom(0)
       setIsPlanned(false)
       setEmployeeId('')
     }
     setApproveNow(false)
+    setAttempted(false)
     setReason('')
     setOverlaps(null)
   }, [open, initial])
@@ -175,6 +191,8 @@ export function TimeEntrySheet({
     if (p.start_location_id) setStartLocationId(p.start_location_id)
     if (p.destination_location_id) setDestinationLocationId(p.destination_location_id)
     setIsGastfahrt(!!p.is_gastfahrt)
+    setGastTo(p.gastfahrt_to_minutes ?? 0)
+    setGastFrom(p.gastfahrt_from_minutes ?? 0)
     setOvernight(!!p.overnight_stay)
     if (p.hotel_address) setHotelAddress(p.hotel_address)
     if (p.location) setLocation(p.location)
@@ -202,14 +220,18 @@ export function TimeEntrySheet({
   const breakPeriods = breakPeriodsToSave(storedBreaks, formBreaks, (Number(breakMinutes) || 0) > 0 ? breakStart : '', breakMinutesChanged)
 
   let formError: string | null = null
-  if (isManagerial && !initial && !employeeId) formError = L('Bitte einen Mitarbeiter auswählen.', 'Please select an employee.')
-  else if (!isValidDate(date)) formError = L('Bitte ein gültiges Datum eingeben (JJJJ-MM-TT).', 'Please enter a valid date (YYYY-MM-DD).')
-  else if (!isValidTime(startTime) || !isValidTime(endTime)) formError = L('Bitte Beginn und Ende im Format HH:MM eingeben.', 'Please enter start and end as HH:MM.')
-  else if (startTime === endTime) formError = L('Ende entspricht dem Beginn.', 'End equals start.')
+  const missing: { field: RequiredField; message: string }[] = [
+    ...(isManagerial && !initial && !employeeId ? [{ field: 'employee' as const, message: L('Bitte wähle einen Mitarbeiter aus.', 'Please select an employee.') }] : []),
+    ...missingShiftFields({ date, startTime, endTime }, locale === 'de' ? 'de' : 'en'),
+    ...(requireReason && reason.trim().length < 3 ? [{ field: 'reason' as const, message: L('Bitte trage den Änderungsgrund ein.', 'Please enter the reason for the change.') }] : []),
+  ]
+  const fieldError = (f: RequiredField) => (attempted ? missing.find((m) => m.field === f)?.message : undefined)
+  if (missing.some((m) => m.field === 'startTime' || m.field === 'endTime')) {
+    // Named below each field once the user tries to save.
+  } else if (startTime === endTime) formError = L('Ende entspricht dem Beginn.', 'End equals start.')
   else if (shift.netHours <= 0) formError = L('Die Pause ist so lang wie die Schicht.', 'The break is as long as the shift.')
   else if (breakStart && !isValidTime(breakStart)) formError = L('Bitte „Pause ab“ als Uhrzeit HH:MM eingeben.', 'Please enter "Break from" as HH:MM.')
   else if (formBreaks === null) formError = L('Die Pause muss innerhalb der Schicht liegen.', 'The break must lie within the shift.')
-  else if (requireReason && reason.trim().length < 3) formError = L('Bitte einen Änderungsgrund angeben.', 'Please enter a reason for the change.')
 
   const findOverlaps = async (emp: string): Promise<TimeEntry[]> => {
     let q = getSupabase()
@@ -225,20 +247,17 @@ export function TimeEntrySheet({
   }
 
   const submit = async (skipOverlapCheck = false) => {
+    if (missing.length) {
+      setAttempted(true)
+      if (missing[0].field === 'reason') scrollRef.current?.scrollToEnd({ animated: true })
+      else scrollRef.current?.scrollTo({ y: fieldY.current[missing[0].field] ?? 0, animated: true })
+      return
+    }
     if (formError) {
       toast.error(formError)
       return
     }
     // Hotel address is optional for an overnight stay (same as the webapp).
-    if (isManagerial && !initial && !employeeId) {
-      toast.error(
-        L(
-          'Bitte einen Mitarbeiter auswählen.',
-          'Pick the employee this entry is for.',
-        ),
-      )
-      return
-    }
     const target = isManagerial ? (initial?.employee_id ?? employeeId) : (initial?.employee_id ?? myId)
     if (!skipOverlapCheck && target && !isPlanned) {
       const found = await findOverlaps(target)
@@ -268,6 +287,8 @@ export function TimeEntrySheet({
         start_location_id: startLocationId || null,
         destination_location_id: destinationLocationId || null,
         is_gastfahrt: isGastfahrt,
+        gastfahrt_to_minutes: gastTo,
+        gastfahrt_from_minutes: gastFrom,
         is_planned: isPlanned,
       }
       // Admin/Dispatcher may enter on behalf of another employee. When
@@ -355,12 +376,13 @@ export function TimeEntrySheet({
           }
         />
 
-        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
           <View style={{ gap: 20 }}>
             {/* Mitarbeiter — admin/dispatcher only (new entries) */}
             {isManagerial && !initial ? (
               <View>
                 <EmployeePicker mode="single" value={employeeId} onChange={setEmployeeId} />
+                {fieldError('employee') ? <Text style={{ marginTop: 4, marginLeft: 4, fontSize: 12, color: C.red600 }}>{fieldError('employee')}</Text> : null}
                 <Text style={{ marginTop: 6, marginLeft: 4, fontSize: 10, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', color: C.gray400, lineHeight: 14 }}>
                   {L(
                     'Disposition/Admin: Diese Schicht wird für den ausgewählten Mitarbeiter gespeichert.',
@@ -407,14 +429,17 @@ export function TimeEntrySheet({
               </View>
             ) : null}
 
+            <View onLayout={(e) => { fieldY.current.date = e.nativeEvent.layout.y }}>
             <FormField
               label={`${L('Datum', 'Date')} *`}
+              error={fieldError('date')}
               value={date}
               onChangeText={setDate}
               placeholder="JJJJ-MM-TT"
               autoCapitalize="none"
               leftIcon={fieldIcon(<Calendar size={18} color={C.blue600} />)}
             />
+            </View>
 
             <FormField
               label={L('Pause in Minuten (0 = keine Pause)', 'Break in minutes (0 = no break)')}
@@ -441,11 +466,12 @@ export function TimeEntrySheet({
               </View>
             ) : null}
 
-            <View>
+            <View onLayout={(e) => { fieldY.current.startTime = fieldY.current.endTime = e.nativeEvent.layout.y }}>
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={{ flex: 1 }}>
                   <FormField
                     label={`${L('Beginn', 'Start')} *`}
+                    error={fieldError('startTime')}
                     value={startTime}
                     onChangeText={setStartTime}
                     placeholder="08:00"
@@ -455,6 +481,7 @@ export function TimeEntrySheet({
                 <View style={{ flex: 1 }}>
                   <FormField
                     label={`${L('Ende', 'End')} *`}
+                    error={fieldError('endTime')}
                     value={endTime}
                     onChangeText={setEndTime}
                     placeholder="16:00"
@@ -570,7 +597,7 @@ export function TimeEntrySheet({
               <View>
                 <MicroLabel color={C.slate500}>{L('Start- & Zielort', 'Start & Destination')}</MicroLabel>
                 <MicroLabel style={{ marginTop: 4, fontWeight: '600', letterSpacing: 1 }}>
-                  {L('Betriebsstellen · Fahrtart', 'Operational Locations · Travel Mode')}
+                  {L('Betriebsstellen · Gastfahrt', 'Operational Locations · Guest trips')}
                 </MicroLabel>
               </View>
               <OperationalLocationPicker
@@ -588,19 +615,24 @@ export function TimeEntrySheet({
                 excludeId={startLocationId || null}
                 label={L('Zielort (Betriebsstelle)', 'Destination (operational location)')}
               />
-              <ToggleCard
-                icon={<IconTile icon={<UsersIcon size={18} color={C.blue600} />} />}
-                title={L('Gastfahrt', 'Passenger Travel (Gastfahrt)')}
-                subtitle={L('Mitarbeiter reist als Beifahrer (kein aktives Fahren)', 'Employee travels as passenger (not driving)')}
-                value={isGastfahrt}
-                onValueChange={setIsGastfahrt}
-              />
+              <GastfahrtFields toMinutes={gastTo} fromMinutes={gastFrom} onChange={(to, from) => { setGastTo(to); setGastFrom(from) }} />
+              {/* Old marking of a whole shift — only where it is set. */}
+              {initial?.is_gastfahrt || isGastfahrt ? (
+                <ToggleCard
+                  icon={<IconTile icon={<UsersIcon size={18} color={C.blue600} />} />}
+                  title={L('Ganze Schicht als Gastfahrt', 'Whole shift is a Gastfahrt')}
+                  subtitle={L('Mitarbeiter reist als Beifahrer (kein aktives Fahren)', 'Employee travels as passenger (not driving)')}
+                  value={isGastfahrt}
+                  onValueChange={setIsGastfahrt}
+                />
+              ) : null}
             </View>
 
             {/* Footer — same order as the web form's sticky footer */}
             <View style={{ borderTopWidth: 1, borderTopColor: C.gray100, paddingTop: 16, gap: 12 }}>
               {requireReason ? (
                 <FormField
+                  error={fieldError('reason')}
                   label={L('Änderungsgrund (wird protokolliert) *', 'Reason for change (logged) *')}
                   value={reason}
                   onChangeText={setReason}
@@ -652,7 +684,6 @@ export function TimeEntrySheet({
                 label={saving ? t('common.loading') : initial ? L('Änderung speichern', 'Save changes') : L('Zeiteintrag speichern', 'Save time entry')}
                 onPress={() => submit(false)}
                 loading={saving}
-                disabled={!!formError}
                 size="lg"
                 leftIcon={initial ? <Save size={18} color="#FFFFFF" /> : undefined}
               />

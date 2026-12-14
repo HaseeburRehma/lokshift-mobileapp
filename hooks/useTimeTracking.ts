@@ -69,6 +69,8 @@ interface TodayPlan {
   start_location_id?: string | null
   destination_location_id?: string | null
   is_gastfahrt?: boolean | null
+  gastfahrt_to_minutes?: number | null
+  gastfahrt_from_minutes?: number | null
   overnight_stay?: boolean | null
   hotel_address?: string | null
 }
@@ -79,6 +81,9 @@ export interface SubmitShiftValues {
   endTime: string
   breakMinutes: number
   overnightStay: boolean
+  /** Gastfahrt zum / vom Dienst in minutes. */
+  gastToMinutes: number
+  gastFromMinutes: number
   notes: string | null
 }
 
@@ -350,6 +355,8 @@ export function useTimeTracking() {
         start_location_id: plan?.start_location_id ?? null,
         destination_location_id: plan?.destination_location_id ?? null,
         is_gastfahrt: !!plan?.is_gastfahrt,
+        gastfahrt_to_minutes: plan?.gastfahrt_to_minutes ?? 0,
+        gastfahrt_from_minutes: plan?.gastfahrt_from_minutes ?? 0,
         overnight_stay: !!plan?.overnight_stay,
         hotel_address: plan?.hotel_address ?? null,
         location: location ?? plan?.location ?? null,
@@ -511,6 +518,8 @@ export function useTimeTracking() {
         end_time: shift.endISO,
         break_minutes: Math.max(0, Math.round(v.breakMinutes || 0)),
         overnight_stay: v.overnightStay,
+        gastfahrt_to_minutes: v.gastToMinutes,
+        gastfahrt_from_minutes: v.gastFromMinutes,
         meal_allowance: calculateSpesen(shift.netHours, v.overnightStay, spesenRates),
         notes: v.notes?.trim() ? v.notes.trim() : null,
         submitted_at: new Date().toISOString(),

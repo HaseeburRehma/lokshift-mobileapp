@@ -35,7 +35,7 @@ import { surchargeLegend } from '@/lib/time/zuschlag'
 import { stateName } from '@/lib/time/holidays'
 import { exportMonatsnachweisPdf } from '@/lib/pdf/monatsnachweis'
 import { exportMonatsnachweisXlsx } from '@/lib/excel/monatsnachweis'
-import { formatDateDE, formatEuro, formatHours, formatHoursLong, formatSignedHours, monthLabel } from '@/lib/time/format'
+import { formatDateDE, formatEuro, formatHours, formatHoursClock, formatHoursLong, formatSignedHours, monthLabel } from '@/lib/time/format'
 import { localDateKey, shiftIssueLabel } from '@/lib/time/shift-hours'
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
@@ -222,8 +222,8 @@ export default function MonthlyStatementScreen() {
                 <Fact label={L('Monat', 'Month')} value={monthLabel(report.month, locale)} />
                 <Fact
                   label={L('Sollstunden', 'Target hours')}
-                  value={t.targetHours == null ? L('nicht hinterlegt', 'not set') : `${formatHours(t.targetHours, locale)} ${hr}`}
-                  hint={t.targetHours == null ? undefined : `${t.weekdays - t.absenceWeekdays} ${L('Tage', 'days')} × ${formatHours(t.dailyTargetHours, locale)} ${hr}`}
+                  value={`${formatHours(t.targetHours, locale)} ${hr}`}
+                  hint={L('Mindeststunden/Monat', 'Minimum hours/month')}
                 />
                 <Fact
                   label={L('Freigabestatus', 'Approval')}
@@ -240,11 +240,11 @@ export default function MonthlyStatementScreen() {
               <Kpi label={L('Ist', 'Actual')} value={`${formatHours(t.actualHours, locale)} ${hr}`} sub={formatHoursLong(t.actualHours, locale)} />
               <Kpi
                 label={L('Differenz Ist – Soll', 'Actual – target')}
-                value={t.differenceHours == null ? '–' : `${formatSignedHours(t.differenceHours, locale)} ${hr}`}
-                tone={t.differenceHours == null ? undefined : t.differenceHours < 0 ? 'warn' : 'ok'}
+                value={`${formatSignedHours(t.differenceHours, locale)} ${hr}`}
+                tone={t.differenceHours < 0 ? 'warn' : 'ok'}
               />
               <Kpi label={L('Arbeitszeit', 'Working time')} value={`${formatHours(t.workHours, locale)} ${hr}`} sub={`${t.workingDays} ${L('Arbeitstage', 'working days')}`} />
-              <Kpi label={L('Gastfahrt (separat)', 'Gastfahrt (separate)')} value={`${formatHours(t.gastfahrtHours, locale)} ${hr}`} />
+              <Kpi label={L('Gastfahrt gesamt', 'Guest trips total')} value={`${formatHoursClock(t.gastfahrtHours)} ${hr}`} />
               <Kpi label={L('Spesen gesamt', 'Per diem total')} value={formatEuro(t.spesenTotal, locale)} />
               <Kpi label={L('Sonderzahlungen', 'Special payments')} value={formatEuro(t.specialPaymentsTotal, locale)} />
             </View>
@@ -293,7 +293,7 @@ export default function MonthlyStatementScreen() {
                 <Text style={{ fontSize: 14, fontWeight: '900', color: C.slate900, marginBottom: 6 }}>{L('Summe', 'Total')}</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
                   <SumCell label={L('Arbeitszeit (Std.)', 'Hours (h)')} value={formatHours(t.workHours, locale)} />
-                  <SumCell label={L('Gastfahrt (Std.)', 'Gastfahrt (h)')} value={formatHours(t.gastfahrtHours, locale)} />
+                  <SumCell label={L('Gastfahrt gesamt', 'Guest trips total')} value={formatHoursClock(t.gastfahrtHours)} />
                   <SumCell label={L('Spesen (€)', 'Per diem (€)')} value={formatEuro(t.spesenFromEntries, locale)} />
                   <SumCell label={L('Übernachtung', 'Overnight')} value={`${t.overnightCount}× ${L('ja', 'yes')}`} />
                   <SumCell label={L('Nacht 25 %', 'Night 25 %')} value={formatHours(t.night25, locale)} />
@@ -309,15 +309,15 @@ export default function MonthlyStatementScreen() {
             {/* Summary blocks */}
             <SummaryCard title={L('Monatssummen – Stunden', 'Monthly totals – hours')}>
               <Line label={L('Arbeitstage', 'Working days')} value={String(t.workingDays)} />
-              <Line label={L('Sollstunden', 'Target hours')} value={t.targetHours == null ? '–' : `${formatHours(t.targetHours, locale)} ${hr}`} />
+              <Line label={L('Sollstunden (Mindeststunden/Monat)', 'Target (minimum hours/month)')} value={`${formatHours(t.targetHours, locale)} ${hr}`} />
               <Line label={L('Arbeitszeit (ohne Gastfahrt)', 'Working time (excl. Gastfahrt)')} value={`${formatHours(t.workHours, locale)} ${hr}`} />
-              <Line label={L('Gastfahrt (separat ausgewiesen)', 'Gastfahrt (shown separately)')} value={`${formatHours(t.gastfahrtHours, locale)} ${hr}`} />
+              <Line label={L('Gastfahrt gesamt im Monat (separat)', 'Guest trips this month (separate)')} value={`${formatHoursClock(t.gastfahrtHours)} ${hr}`} />
               <Line
                 strong
                 label={L('Iststunden (nur Arbeitszeit)', 'Actual (work only)')}
                 value={`${formatHours(t.actualHours, locale)} ${hr}`}
               />
-              <Line label={L('Differenz Ist – Soll', 'Actual – target')} value={t.differenceHours == null ? '–' : `${formatSignedHours(t.differenceHours, locale)} ${hr}`} />
+              <Line label={L('Differenz Ist – Soll', 'Actual – target')} value={`${formatSignedHours(t.differenceHours, locale)} ${hr}`} />
               {t.surchargeLines.map((l) => (
                 <Line key={l.bucket} label={`${L('Zuschlag', 'Premium')} ${l.label}`} value={`${formatHours(l.hours, locale)} ${hr}`} />
               ))}
@@ -339,7 +339,7 @@ export default function MonthlyStatementScreen() {
               )}
               {t.gastfahrtHours > 0 ? (
                 <Line
-                  label={`Gastfahrt (${formatHours(t.gastfahrtHours, locale)} ${hr}${wageSummary(t, locale, 'guest') ? ` × ${wageSummary(t, locale, 'guest')}` : ''})`}
+                  label={`Gastfahrt (${formatHoursClock(t.gastfahrtHours)} ${hr}${wageSummary(t, locale, 'guest') ? ` × ${wageSummary(t, locale, 'guest')}` : ''})`}
                   value={t.gastfahrtAmount == null ? L('Gastfahrt-Lohn fehlt', 'Gastfahrt wage missing') : formatEuro(t.gastfahrtAmount, locale)}
                 />
               ) : null}
@@ -466,7 +466,7 @@ function ShiftRow({
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginLeft: 0 }}>
           <Detail label={L('Pause', 'Break')} value={`${r.breakMinutes} Min.`} />
-          {r.gastfahrtHours ? <Detail label={L('Gastfahrt', 'Gastfahrt')} value={formatHours(r.gastfahrtHours, locale)} color={C.violet700} /> : null}
+          {r.gastfahrtHours ? <Detail label={L('Gastfahrt gesamt', 'Guest trips total')} value={formatHoursClock(r.gastfahrtHours)} color={C.violet700} /> : null}
           {r.spesen ? <Detail label={L('Spesen', 'Per diem')} value={formatEuro(r.spesen, locale)} /> : null}
           <Detail label={L('Übernachtung', 'Overnight')} value={r.overnight ? L('ja', 'yes') : L('nein', 'no')} color={r.overnight ? C.emerald700 : undefined} />
           {r.night25 ? <Detail label={L('Nacht 25 %', 'Night 25 %')} value={formatHours(r.night25, locale)} /> : null}

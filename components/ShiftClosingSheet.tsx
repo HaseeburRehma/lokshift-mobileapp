@@ -9,18 +9,20 @@
  * Schicht absenden · Planzeit übernehmen · Später absenden).
  */
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, View, Text, ScrollView, Pressable, Switch, Platform, TextInput } from 'react-native'
 import { AlertTriangle, CalendarClock, CheckCircle2, Clock, Info, Moon, Send, Undo2 } from 'lucide-react-native'
 
 import { C, MicroLabel, SheetHeader } from '@/components/time/ui'
+import { GastfahrtFields } from '@/components/forms/GastfahrtFields'
 import { useTranslation } from '@/lib/i18n'
 import { useOrgRules } from '@/hooks/useOrgRules'
 import type { TimeEntry } from '@/lib/types'
 import type { SubmitShiftValues } from '@/hooks/useTimeTracking'
-import { calculateShiftTimes, isValidDate, isValidTime, localDateKey, localTimeKey } from '@/lib/time/shift-hours'
+import { calculateShiftTimes, localDateKey, localTimeKey } from '@/lib/time/shift-hours'
 import { formatDateDE, formatEuro, formatHours, formatHoursLong, weekdayName } from '@/lib/time/format'
 import { calculateSpesen, spesenTierLabel } from '@/lib/spesen'
+import { missingShiftFields, type ShiftField } from '@/lib/times/required-fields'
 
 interface Props {
   entry: TimeEntry | null
@@ -46,16 +48,16 @@ function ReadCell({ children, small }: { children: string; small?: boolean }) {
 }
 
 /** Editable cell (`h-11 rounded-xl border font-bold`), optional suffix like "Min.". */
-function CellInput({ suffix, ...props }: React.ComponentProps<typeof TextInput> & { suffix?: string }) {
+function CellInput({ suffix, error, ...props }: React.ComponentProps<typeof TextInput> & { suffix?: string; error?: boolean }) {
   return (
     <View
       style={{
         flex: 1.3,
         height: 44,
         borderRadius: 12,
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1,
-        borderColor: C.slate200,
+        backgroundColor: error ? C.red50 : '#FFFFFF',
+        borderWidth: error ? 2 : 1,
+        borderColor: error ? C.red600 : C.slate200,
         marginHorizontal: 3,
         flexDirection: 'row',
         alignItems: 'center',
@@ -83,6 +85,13 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
   const [breakMinutes, setBreakMinutes] = useState('0')
   const [overnight, setOvernight] = useState(false)
   const [notes, setNotes] = useState('')
+  const [gastTo, setGastTo] = useState(0)
+  const [gastFrom, setGastFrom] = useState(0)
+  /** "Schicht absenden" was tapped: missing fields are marked from now on. */
+  const [attempted, setAttempted] = useState(false)
+  const scrollRef = useRef<ScrollView>(null)
+  const gridY = useRef(0)
+  const rowY = useRef<Partial<Record<ShiftField, number>>>({})
   const [submitting, setSubmitting] = useState(false)
 
   const plan = entry?.plan && entry.plan.start_time && entry.plan.end_time ? entry.plan : null
@@ -100,17 +109,21 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
     setBreakMinutes(String(entry.break_minutes ?? 0))
     setOvernight(!!entry.overnight_stay)
     setNotes(entry.notes ?? '')
+    setGastTo(entry.gastfahrt_to_minutes ?? 0)
+    setGastFrom(entry.gastfahrt_from_minutes ?? 0)
+    setAttempted(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry?.id, open])
 
   const brk = Math.max(0, Number(breakMinutes) || 0)
   const shift = useMemo(() => calculateShiftTimes(date, startTime, endTime, brk), [date, startTime, endTime, brk])
 
+  const missing = missingShiftFields({ date, startTime, endTime }, locale === 'de' ? 'de' : 'en')
+  const fieldError = (f?: ShiftField) => (attempted ? missing.find((m) => m.field === f)?.message : undefined)
   const errors: string[] = []
   const warnings: string[] = []
-  if (!isValidDate(date)) errors.push(L('Bitte ein gültiges Datum eingeben (JJJJ-MM-TT).', 'Please enter a valid date (YYYY-MM-DD).'))
-  if (!isValidTime(startTime) || !isValidTime(endTime)) {
-    errors.push(L('Bitte Beginn und Ende im Format HH:MM eingeben.', 'Please enter start and end as HH:MM.'))
+  if (missing.some((m) => m.field !== 'date')) {
+    // Named below each field once the user tries to submit.
   } else if (startTime === endTime) {
     errors.push(L('Ende entspricht dem Beginn.', 'End equals start.'))
   } else if (shift.netHours <= 0) {
@@ -145,15 +158,21 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
   const spesen = calculateSpesen(shift.netHours, overnight, spesenRates)
 
   const submit = async () => {
-    if (!entry || errors.length) return
+    if (!entry) return
+    if (missing.length || errors.length) {
+      setAttempted(true)
+      scrollRef.current?.scrollTo({ y: Math.max(0, gridY.current + (missing.length ? rowY.current[missing[0].field] ?? 0 : 0) - 24), animated: true })
+      return
+    }
     setSubmitting(true)
-    const ok = await onSubmit(entry.id, { date, startTime, endTime, breakMinutes: brk, overnightStay: overnight, notes })
+    const ok = await onSubmit(entry.id, { date, startTime, endTime, breakMinutes: brk, overnightStay: overnight, gastToMinutes: gastTo, gastFromMinutes: gastFrom, notes })
     setSubmitting(false)
     if (ok) onClose()
   }
 
   const rowLabelStyle = { width: 58, fontSize: 10, fontWeight: '900' as const, letterSpacing: 1, textTransform: 'uppercase' as const, color: C.slate400 }
-  const submitDisabled = !entry || errors.length > 0 || submitting || saving
+  const submitDisabled = !entry || submitting || saving
+  const hasErrors = errors.length > 0 || (attempted && missing.length > 0)
   const planDisabled = !plan || planApplied
 
   return (
@@ -161,7 +180,7 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
       <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
         <SheetHeader title={L('Schicht absenden', 'Submit shift')} onClose={onClose} closeLabel={L('Schließen', 'Close')} />
 
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 20, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
           {/* Dialog title + description */}
           <Text style={{ fontSize: 24, fontWeight: '900', color: C.slate900, letterSpacing: -0.5 }}>
             {L('Schicht prüfen und absenden', 'Review and submit shift')}
@@ -174,7 +193,7 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
           ) : null}
 
           {/* Comparison grid: Geplant · Erfasst · Absenden */}
-          <View style={{ marginTop: 20 }}>
+          <View style={{ marginTop: 20 }} onLayout={(e) => { gridY.current = e.nativeEvent.layout.y }}>
             <View style={{ flexDirection: 'row', marginBottom: 6 }}>
               <View style={{ width: 58 }} />
               <View style={{ flex: 1, marginHorizontal: 3 }}><MicroLabel style={{ textAlign: 'center' }}>{L('Geplant', 'Planned')}</MicroLabel></View>
@@ -182,16 +201,21 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
               <View style={{ flex: 1.3, marginHorizontal: 3 }}><MicroLabel color={C.brand} style={{ textAlign: 'center' }}>{L('Absenden', 'Submit')}</MicroLabel></View>
             </View>
             {[
-              { k: L('Datum', 'Date'), p: plan ? formatDateDE(dayOf(plan.start_time)).slice(0, 6) : '—', r: recordedStart ? formatDateDE(dayOf(recordedStart)).slice(0, 6) : '—', small: false, input: <CellInput value={date} onChangeText={setDate} placeholder="JJJJ-MM-TT" autoCapitalize="none" /> },
-              { k: L('Beginn', 'Start'), p: plan ? hhmm(plan.start_time) : '—', r: hhmm(recordedStart) || '—', small: false, input: <CellInput value={startTime} onChangeText={setStartTime} placeholder="10:00" keyboardType="numbers-and-punctuation" /> },
-              { k: L('Ende', 'End'), p: plan ? hhmm(plan.end_time) : '—', r: hhmm(recordedEnd) || '—', small: false, input: <CellInput value={endTime} onChangeText={setEndTime} placeholder="18:00" keyboardType="numbers-and-punctuation" /> },
-              { k: L('Pause', 'Break'), p: L('nicht hinterlegt', 'not set'), r: entry ? `${entry.break_minutes ?? 0} Min.` : '—', small: true, input: <CellInput value={breakMinutes} onChangeText={(v) => setBreakMinutes(v.replace(/\D/g, ''))} placeholder="0" keyboardType="number-pad" suffix="Min." accessibilityLabel={L('Pause in Minuten', 'Break in minutes')} /> },
+              { f: 'date' as const, k: L('Datum', 'Date'), p: plan ? formatDateDE(dayOf(plan.start_time)).slice(0, 6) : '—', r: recordedStart ? formatDateDE(dayOf(recordedStart)).slice(0, 6) : '—', small: false, input: <CellInput error={!!fieldError('date')} value={date} onChangeText={setDate} placeholder="JJJJ-MM-TT" autoCapitalize="none" /> },
+              { f: 'startTime' as const, k: L('Beginn', 'Start'), p: plan ? hhmm(plan.start_time) : '—', r: hhmm(recordedStart) || '—', small: false, input: <CellInput error={!!fieldError('startTime')} value={startTime} onChangeText={setStartTime} placeholder="10:00" keyboardType="numbers-and-punctuation" /> },
+              { f: 'endTime' as const, k: L('Ende', 'End'), p: plan ? hhmm(plan.end_time) : '—', r: hhmm(recordedEnd) || '—', small: false, input: <CellInput error={!!fieldError('endTime')} value={endTime} onChangeText={setEndTime} placeholder="18:00" keyboardType="numbers-and-punctuation" /> },
+              { f: undefined, k: L('Pause', 'Break'), p: L('nicht hinterlegt', 'not set'), r: entry ? `${entry.break_minutes ?? 0} Min.` : '—', small: true, input: <CellInput value={breakMinutes} onChangeText={(v) => setBreakMinutes(v.replace(/\D/g, ''))} placeholder="0" keyboardType="number-pad" suffix="Min." accessibilityLabel={L('Pause in Minuten', 'Break in minutes')} /> },
             ].map((row) => (
-              <View key={row.k} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-                <Text style={rowLabelStyle} numberOfLines={1}>{row.k}</Text>
-                <ReadCell small={row.small}>{row.p}</ReadCell>
-                <ReadCell>{row.r}</ReadCell>
-                {row.input}
+              <View key={row.k} style={{ marginBottom: 8 }} onLayout={(e) => { if (row.f) rowY.current[row.f] = e.nativeEvent.layout.y }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={rowLabelStyle} numberOfLines={1}>{row.k}</Text>
+                  <ReadCell small={row.small}>{row.p}</ReadCell>
+                  <ReadCell>{row.r}</ReadCell>
+                  {row.input}
+                </View>
+                {fieldError(row.f) ? (
+                  <Text accessibilityRole="alert" style={{ marginTop: 4, textAlign: 'right', fontSize: 13, fontWeight: '700', color: C.red600 }}>{fieldError(row.f)}</Text>
+                ) : null}
               </View>
             ))}
           </View>
@@ -211,8 +235,8 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
               marginTop: 20,
               borderRadius: 16,
               borderWidth: 1,
-              borderColor: errors.length ? C.red200 : C.blue100,
-              backgroundColor: errors.length ? C.red50 : 'rgba(239,246,255,0.6)',
+              borderColor: hasErrors ? C.red200 : C.blue100,
+              backgroundColor: hasErrors ? C.red50 : 'rgba(239,246,255,0.6)',
               padding: 20,
             }}
           >
@@ -261,6 +285,8 @@ export function ShiftClosingSheet({ entry, open, onClose, onSubmit, saving = fal
               </Text>
             </View>
           ) : null}
+
+          <GastfahrtFields toMinutes={gastTo} fromMinutes={gastFrom} onChange={(to, from) => { setGastTo(to); setGastFrom(from) }} />
 
           {/* Übernachtung + Notiz */}
           <View style={{ marginTop: 20, gap: 12 }}>

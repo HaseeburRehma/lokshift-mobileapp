@@ -17,6 +17,7 @@ import { FormField } from '@/components/FormField'
 import { toast } from '@/components/Toast'
 import { EmployeePicker } from '@/components/forms/EmployeePicker'
 import { CustomerPicker } from '@/components/forms/CustomerPicker'
+import { GastfahrtFields } from '@/components/forms/GastfahrtFields'
 import { OperationalLocationPicker } from '@/components/forms/OperationalLocationPicker'
 import { ShiftTemplatePicker } from '@/components/forms/ShiftTemplatePicker'
 import { useTranslation } from '@/lib/i18n'
@@ -89,7 +90,11 @@ export function PlanForm({
   const [destinationLocationId, setDestinationLocationId] = useState(
     initialPlan?.destination_location_id ?? '',
   )
+  // Old marking of a whole shift — only still shown on plans that have it.
   const [isGastfahrt, setIsGastfahrt] = useState(initialPlan?.is_gastfahrt ?? false)
+  // Gastfahrt zum / vom Dienst (minutes)
+  const [gastTo, setGastTo] = useState(initialPlan?.gastfahrt_to_minutes ?? 0)
+  const [gastFrom, setGastFrom] = useState(initialPlan?.gastfahrt_from_minutes ?? 0)
   const [overnightStay, setOvernightStay] = useState(initialPlan?.overnight_stay ?? false)
   const [hotelAddress, setHotelAddress] = useState(initialPlan?.hotel_address ?? '')
   const [saving, setSaving] = useState(false)
@@ -149,6 +154,8 @@ export function PlanForm({
             start_location_id: startLocationId || null,
             destination_location_id: destinationLocationId || null,
             is_gastfahrt: isGastfahrt,
+            gastfahrt_to_minutes: gastTo,
+            gastfahrt_from_minutes: gastFrom,
             updated_at: new Date().toISOString(),
           } as any)
           .eq('id', initialPlan.id)
@@ -189,6 +196,8 @@ export function PlanForm({
         start_location_id: startLocationId || null,
         destination_location_id: destinationLocationId || null,
         is_gastfahrt: isGastfahrt,
+        gastfahrt_to_minutes: gastTo,
+        gastfahrt_from_minutes: gastFrom,
         overnight_stay: overnightStay,
         hotel_address: overnightStay ? hotelAddress || null : null,
       }
@@ -308,7 +317,7 @@ export function PlanForm({
 
       {/* Start- & Zielort — Betriebsstellen · Fahrtart */}
       <Card style={{ borderColor: '#F1F5F9', marginBottom: 12 }}>
-        <SectionHeader title={L('Start- & Zielort', 'Start & Destination')} subtitle={L('Betriebsstellen · Fahrtart', 'Operational Locations · Travel Mode')} />
+        <SectionHeader title={L('Start- & Zielort', 'Start & Destination')} subtitle={L('Betriebsstellen · Gastfahrt', 'Operational Locations · Guest trips')} />
         <OperationalLocationPicker
           value={startLocationId}
           excludeId={destinationLocationId || null}
@@ -324,13 +333,16 @@ export function PlanForm({
           onChange={setDestinationLocationId}
           label={L('Zielort', 'Destination')}
         />
-        <ToggleCard
-          icon={<UsersIcon size={18} color="#2563EB" />}
-          title={L('Gastfahrt', 'Passenger Travel (Gastfahrt)')}
-          subtitle={L('Mitarbeiter reist als Beifahrer (kein aktives Fahren)', 'Employee travels as passenger (not driving)')}
-          value={isGastfahrt}
-          onChange={setIsGastfahrt}
-        />
+        <GastfahrtFields toMinutes={gastTo} fromMinutes={gastFrom} onChange={(to, from) => { setGastTo(to); setGastFrom(from) }} />
+        {initialPlan?.is_gastfahrt ? (
+          <ToggleCard
+            icon={<UsersIcon size={18} color="#2563EB" />}
+            title={L('Ganze Schicht als Gastfahrt', 'Whole shift is a Gastfahrt')}
+            subtitle={L('Mitarbeiter reist als Beifahrer (kein aktives Fahren)', 'Employee travels as passenger (not driving)')}
+            value={isGastfahrt}
+            onChange={setIsGastfahrt}
+          />
+        ) : null}
       </Card>
 
       {/* Zeitplan — Einsatzfenster */}

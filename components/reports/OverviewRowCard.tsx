@@ -12,7 +12,7 @@ import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 
 import { useTranslation } from '@/lib/i18n'
-import { formatEuro, formatHours, formatSignedHours } from '@/lib/time/format'
+import { formatEuro, formatHours, formatHoursClock, formatSignedHours } from '@/lib/time/format'
 import type { OverviewRow, OverviewTotals } from '@/lib/reports/overview-report'
 
 interface OverviewRowCardProps {
@@ -102,7 +102,7 @@ export function OverviewRowCard({ label, values, variant = 'row', onPress, busy 
       <View style={{ flexDirection: 'row', marginTop: 12 }}>
         <Cell label={L('Soll', 'Target')} value={h(values.targetHours)} weight={isTotal ? '900' : '600'} />
         <Cell label={L('Arbeitszeit', 'Working time')} value={h(values.workHours)} weight={isTotal ? '900' : '700'} />
-        <Cell label="Gastfahrt" value={h(values.gastfahrtHours)} color={isTotal ? '#0F172A' : '#6D28D9'} weight={isTotal ? '900' : '600'} />
+        <Cell label="Gastfahrt" value={formatHoursClock(values.gastfahrtHours)} color={isTotal ? '#0F172A' : '#6D28D9'} weight={isTotal ? '900' : '600'} />
       </View>
 
       <View

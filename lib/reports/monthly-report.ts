@@ -10,14 +10,15 @@
  *   - A shift belongs to the month and day of its start (with all of its
  *     surcharges and Spesen); surcharges still follow the real date and
  *     clock time of every minute (billing spec sections 3 and 6).
- *   - Arbeitszeit = net hours of regular shifts; Gastfahrt hours are shown
- *     separately, never count as working time and are paid at their own
- *     hourly wage (billing spec section 5).
+ *   - Arbeitszeit = net hours of regular shifts; Gastfahrt hours (travel to
+ *     and from duty inside the shift, plus old entries marked as Gastfahrt)
+ *     are shown separately, never count as working time and are paid at
+ *     their own hourly wage (billing spec section 5).
  *   - Ist = Arbeitszeit.
  *   - With an hourly wage on file, surcharges are also shown in euros:
  *     minutes × wage × rate, on the regular gross wage (no cascading).
- *   - Soll = weekly target ÷ 5 × weekdays (Mon–Fri, no public holiday)
- *     minus approved vacation/sick weekdays.
+ *   - Soll = fixed Mindeststunden/Monat of the employee (default 160),
+ *     independent of calendar days and absences.
  *   - Spesen: exactly one value per shift (0 / 14 / 28 €, billing spec §4).
  *   - Planned (future) entries are not part of the statement.
  *   - A planned shift whose end has passed without any time entry is shown
@@ -64,6 +65,9 @@ export interface ReportEntry {
   meal_allowance?: number | null
   overnight_stay?: boolean | null
   is_gastfahrt?: boolean | null
+  /** Gastfahrt zum / vom Dienst in minutes — never part of net_hours. */
+  gastfahrt_to_minutes?: number | null
+  gastfahrt_from_minutes?: number | null
   is_planned?: boolean | null
   is_verified?: boolean | null
   submitted_at?: string | null
@@ -239,14 +243,11 @@ const positive = (n: unknown): number | null => {
 
 export interface MonthlyReportTotals {
   workingDays: number
-  weekdays: number
-  dailyTargetHours: number | null
-  absenceWeekdays: number
-  targetHours: number | null
+  targetHours: number
   workHours: number
   gastfahrtHours: number
   actualHours: number
-  differenceHours: number | null
+  differenceHours: number
   night25: number
   night40: number
   sunday: number
@@ -314,8 +315,8 @@ export interface MonthlyReportInput {
   perDiemClaims?: ReportPerDiemClaim[]
   /** Planned shifts — those without a time entry are shown as missing. */
   plans?: ReportPlan[]
-  /** profiles.target_hours (per week). */
-  weeklyTargetHours?: number | null
+  /** profiles.min_hours_month (Mindeststunden/Monat). */
+  minHoursMonth?: number | null
   /** profiles.federal_state — public holidays of this Bundesland. */
   federalState?: string | null
   /** Pay rates (only loaded for admins and the employee). */
@@ -325,6 +326,9 @@ export interface MonthlyReportInput {
   locale?: Locale
   now?: Date
 }
+
+/** Mindeststunden/Monat when none is stored (= default of the DB column). */
+export const DEFAULT_MIN_HOURS_MONTH = 160
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
@@ -462,7 +466,9 @@ export function buildMonthlyReport(input: MonthlyReportInput): MonthlyReport {
           breakMinutes: Number(e.break_minutes) || 0,
           netHours: net,
           workHours: isGast ? 0 : net,
-          gastfahrtHours: isGast ? net : 0,
+          gastfahrtHours: minutesToHours(
+            (isGast ? Math.round(net * 60) : 0) + (Number(e.gastfahrt_to_minutes) || 0) + (Number(e.gastfahrt_from_minutes) || 0),
+          ),
           spesen: r2(Number(e.meal_allowance) || 0),
           overnight: !!e.overnight_stay,
           night25: z.night25,
@@ -528,11 +534,7 @@ export function buildMonthlyReport(input: MonthlyReportInput): MonthlyReport {
 
   // Weekdays (Mon–Fri) without a premium-relevant or any public holiday.
   const isTargetDay = (d: MonthlyReportDay) => !d.isWeekend && !d.holidayName
-  const weekdays = days.filter(isTargetDay).length
-  const absenceWeekdays = days.filter((d) => isTargetDay(d) && d.absence).length
-  const weekly = Number(input.weeklyTargetHours)
-  const dailyTarget = Number.isFinite(weekly) && weekly > 0 ? r2(weekly / 5) : null
-  const targetHours = dailyTarget == null ? null : r2(dailyTarget * Math.max(0, weekdays - absenceWeekdays))
+  const targetHours = input.minHoursMonth ?? DEFAULT_MIN_HOURS_MONTH
 
   // Whole minutes first (net hours are minute-exact), hours once at the end.
   const workMinutes = allRows.reduce((s, r) => s + Math.round(r.workHours * 60), 0)
@@ -661,7 +663,7 @@ export function buildMonthlyReport(input: MonthlyReportInput): MonthlyReport {
   const specialPaymentsTotal = r2(specialPayments.reduce((s, p) => s + p.amount, 0))
 
   // Urlaubs-/Krankheitstage = Arbeitstage (Mo–Fr ohne Feiertag) with an
-  // approved absence — same basis as the Soll reduction and the legend.
+  // approved absence — same basis as the legend.
   const countAbsence = (kind: AbsenceKind) => days.filter((d) => isTargetDay(d) && d.absence?.kind === kind).length
   const finished = allRows.filter((r) => r.status !== 'running')
   const approved = finished.filter((r) => r.status === 'approved').length
@@ -685,14 +687,11 @@ export function buildMonthlyReport(input: MonthlyReportInput): MonthlyReport {
 
   const totals: MonthlyReportTotals = {
     workingDays: days.filter((d) => d.rows.some((r) => r.netHours > 0)).length,
-    weekdays,
-    dailyTargetHours: dailyTarget,
-    absenceWeekdays,
     targetHours,
     workHours,
     gastfahrtHours,
     actualHours,
-    differenceHours: targetHours == null ? null : r2(actualHours - targetHours),
+    differenceHours: r2(actualHours - targetHours),
     night25: minutesToHours(surchargeMinutes.night25),
     night40: minutesToHours(surchargeMinutes.night40),
     sunday: minutesToHours(surchargeMinutes.sunday),

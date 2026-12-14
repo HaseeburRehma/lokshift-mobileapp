@@ -21,7 +21,8 @@ import { monthLabel, type Locale } from '@/lib/time/format'
 export interface OverviewEmployee {
   id: string
   name: string
-  weeklyTargetHours?: number | null
+  /** Mindeststunden/Monat. */
+  minHoursMonth?: number | null
   /** profiles.federal_state (public holidays). */
   federalState?: string | null
   /** Hourly wages — only for viewers allowed to see them. */
@@ -33,11 +34,11 @@ export interface OverviewRow {
   label: string
   employeeId: string
   month: string
-  targetHours: number | null
+  targetHours: number
   workHours: number
   gastfahrtHours: number
   actualHours: number
-  differenceHours: number | null
+  differenceHours: number
   vacationDays: number
   sickDays: number
   workingDays: number
@@ -61,11 +62,11 @@ export interface OverviewRow {
 }
 
 export interface OverviewTotals {
-  targetHours: number | null
+  targetHours: number
   workHours: number
   gastfahrtHours: number
   actualHours: number
-  differenceHours: number | null
+  differenceHours: number
   vacationDays: number
   sickDays: number
   workingDays: number
@@ -111,7 +112,7 @@ function rowFor(employee: OverviewEmployee, month: string, label: string, input:
     specialPayments: input.specialPayments,
     perDiemClaims: input.perDiemClaims,
     plans: input.plans,
-    weeklyTargetHours: employee.weeklyTargetHours,
+    minHoursMonth: employee.minHoursMonth,
     federalState: employee.federalState,
     pay: employee.pay,
     rules: input.rules,
@@ -151,15 +152,14 @@ function rowFor(employee: OverviewEmployee, month: string, label: string, input:
 
 function totalsOf(rows: OverviewRow[]): OverviewTotals {
   const sum = (f: (r: OverviewRow) => number) => r2(rows.reduce((s, r) => s + f(r), 0))
-  const hasTarget = rows.some((r) => r.targetHours != null)
-  const target = hasTarget ? sum((r) => r.targetHours ?? 0) : null
+  const target = sum((r) => r.targetHours)
   const actual = sum((r) => r.actualHours)
   return {
     targetHours: target,
     workHours: sum((r) => r.workHours),
     gastfahrtHours: sum((r) => r.gastfahrtHours),
     actualHours: actual,
-    differenceHours: target == null ? null : r2(actual - target),
+    differenceHours: r2(actual - target),
     vacationDays: sum((r) => r.vacationDays),
     sickDays: sum((r) => r.sickDays),
     workingDays: sum((r) => r.workingDays),

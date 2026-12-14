@@ -37,7 +37,7 @@ import { canApproveTimes } from '@/lib/rbac/permissions'
 import type { TimeEntry, TimeEntryAuditRow, TimeEntryCorrection } from '@/lib/types'
 import { TIME_ENTRY_SELECT, dbErrorMessage, entryStatus, entryStatusLabel } from '@/lib/times/entry-status'
 import { entryNetHours, hoursBetween, shiftIssueLabel, shiftIssues } from '@/lib/time/shift-hours'
-import { formatDateDE, formatEuro, formatHours, formatHoursLong, formatShiftRange, formatTimeOfDay, weekdayName } from '@/lib/time/format'
+import { formatDateDE, formatEuro, formatHours, formatHoursClock, formatHoursLong, formatShiftRange, formatTimeOfDay, weekdayName } from '@/lib/time/format'
 import { localDateKey } from '@/lib/time/shift-hours'
 import { sendNotification } from '@/lib/notifications/service'
 
@@ -316,6 +316,9 @@ export default function TimeDetailScreen() {
             ) : null}
             {entry.is_gastfahrt ? (
               <DetailItem icon={<UserCheck size={20} color={C.violet600} />} label={L('Fahrtart', 'Trip type')} value={L('Gastfahrt (separat ausgewiesen)', 'Gastfahrt (shown separately)')} />
+            ) : null}
+            {(entry.gastfahrt_to_minutes ?? 0) + (entry.gastfahrt_from_minutes ?? 0) > 0 ? (
+              <DetailItem icon={<UserCheck size={20} color={C.violet600} />} label={L('Gastfahrt gesamt', 'Guest trips total')} value={`${formatHoursClock(((entry.gastfahrt_to_minutes ?? 0) + (entry.gastfahrt_from_minutes ?? 0)) / 60)} ${L('Std.', 'h')} (${L('zum Dienst', 'to duty')} ${formatHoursClock((entry.gastfahrt_to_minutes ?? 0) / 60)} · ${L('vom Dienst', 'from duty')} ${formatHoursClock((entry.gastfahrt_from_minutes ?? 0) / 60)})`} />
             ) : null}
             <DetailItem
               icon={<UserCheck size={20} color={C.blue600} />}
@@ -596,6 +599,8 @@ const FIELD_LABELS: Record<string, [string, string]> = {
   hotel_address: ['Hotel', 'Hotel'],
   meal_allowance: ['Spesen', 'Per diem'],
   is_gastfahrt: ['Gastfahrt', 'Gastfahrt'],
+  gastfahrt_to_minutes: ['Gastfahrt zum Dienst', 'Guest trip to duty'],
+  gastfahrt_from_minutes: ['Gastfahrt vom Dienst', 'Guest trip from duty'],
   is_planned: ['Geplant', 'Planned'],
   plan_id: ['Plan', 'Plan'],
   start_location_id: ['Start-Betriebsstelle', 'Start location'],
@@ -621,6 +626,7 @@ function fmtValue(key: string, v: unknown, locale: 'de' | 'en'): string {
   if (key === 'start_time' || key === 'end_time' || key === 'submitted_at') return dateTime(String(v), locale)
   if (key === 'date') return formatDateDE(String(v))
   if (key === 'break_minutes') return `${v} Min.`
+  if (key === 'gastfahrt_to_minutes' || key === 'gastfahrt_from_minutes') return formatHoursClock(Number(v) / 60)
   if (key === 'net_hours') return `${formatHours(Number(v), locale)} ${locale === 'de' ? 'Std.' : 'h'}`
   if (key === 'meal_allowance') return formatEuro(Number(v), locale)
   if (typeof v === 'boolean') return v ? (locale === 'de' ? 'Ja' : 'Yes') : locale === 'de' ? 'Nein' : 'No'

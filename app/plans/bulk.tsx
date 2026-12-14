@@ -6,7 +6,7 @@
  *   - a time-of-day (start / end "HH:mm" — overnight handled)
  *   - a customer, optional route, location, notes
  *   - optional start + destination Betriebsstellen
- *   - Gastfahrt switch
+ *   - Gastfahrt zum / vom Dienst
  *   - Übernachtung + hotel address
  *   - multi-select of employees
  *   - optional template that pre-fills the form
@@ -30,6 +30,7 @@ import { FormField } from '@/components/FormField'
 import { toast } from '@/components/Toast'
 import { EmployeePicker } from '@/components/forms/EmployeePicker'
 import { CustomerPicker } from '@/components/forms/CustomerPicker'
+import { GastfahrtFields } from '@/components/forms/GastfahrtFields'
 import { OperationalLocationPicker } from '@/components/forms/OperationalLocationPicker'
 import { ShiftTemplatePicker } from '@/components/forms/ShiftTemplatePicker'
 import { useTranslation } from '@/lib/i18n'
@@ -58,7 +59,8 @@ export default function BulkPlansScreen() {
   const [notes, setNotes] = useState('')
   const [startLocationId, setStartLocationId] = useState('')
   const [destinationLocationId, setDestinationLocationId] = useState('')
-  const [isGastfahrt, setIsGastfahrt] = useState(false)
+  const [gastTo, setGastTo] = useState(0)
+  const [gastFrom, setGastFrom] = useState(0)
   const [overnightStay, setOvernightStay] = useState(false)
   const [hotelAddress, setHotelAddress] = useState('')
   const [employeeIds, setEmployeeIds] = useState<string[]>([])
@@ -154,7 +156,8 @@ export default function BulkPlansScreen() {
           notes: notes || null,
           start_location_id: startLocationId || null,
           destination_location_id: destinationLocationId || null,
-          is_gastfahrt: isGastfahrt,
+          gastfahrt_to_minutes: gastTo,
+          gastfahrt_from_minutes: gastFrom,
           overnight_stay: overnightStay,
           hotel_address: overnightStay ? hotelAddress || null : null,
         }))
@@ -366,24 +369,7 @@ export default function BulkPlansScreen() {
         </Card>
 
         <Card className="mb-3 space-y-4" style={{ borderColor: '#F1F5F9' }}>
-          <View className="flex-row items-center justify-between">
-            <View className="flex-1 pr-3">
-              <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>
-                {L('Gastfahrt', 'Passenger Travel (Gastfahrt)')}
-              </Text>
-              <Text style={{ fontSize: 11, fontWeight: '500', color: '#94A3B8', marginTop: 2 }}>
-                {L(
-                  'Wird in jeden erzeugten Plan übernommen.',
-                  'Applied to every plan in the batch.',
-                )}
-              </Text>
-            </View>
-            <Switch
-              value={isGastfahrt}
-              onValueChange={setIsGastfahrt}
-              trackColor={{ true: '#0064E0', false: '#D1D5DB' }}
-            />
-          </View>
+          <GastfahrtFields toMinutes={gastTo} fromMinutes={gastFrom} onChange={(to, from) => { setGastTo(to); setGastFrom(from) }} />
           <View className="flex-row items-center justify-between">
             <View className="flex-1 pr-3">
               <Text style={{ fontSize: 14, fontWeight: '600', color: '#0F172A' }}>
