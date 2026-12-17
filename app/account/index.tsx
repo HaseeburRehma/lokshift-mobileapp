@@ -84,7 +84,9 @@ function PersonnelView() {
   )
 
   const orgTotal = useMemo(() => accounts.reduce((s, a) => s + a.balance, 0), [accounts])
-  const compliantCount = useMemo(() => accounts.filter((a) => a.balance >= 0).length, [accounts])
+  // Employees without worked hours are left out of the compliance count.
+  const accountsWithHours = useMemo(() => accounts.filter((a) => a.actual_hours > 0), [accounts])
+  const compliantCount = accountsWithHours.filter((a) => a.balance >= 0).length
 
   const heroBalance = selected ? selected.balance : orgTotal
   const heroPositive = heroBalance >= 0
@@ -243,7 +245,7 @@ function PersonnelView() {
               ) : (
                 <Text style={{ fontSize: 36, fontWeight: '700', color: C.emerald500, fontVariant: ['tabular-nums'] }}>
                   {String(compliantCount)}
-                  <Text style={{ fontSize: 20, fontWeight: '500', color: C.slate300 }}>{`/${accounts.length}`}</Text>
+                  <Text style={{ fontSize: 20, fontWeight: '500', color: C.slate300 }}>{`/${accountsWithHours.length}`}</Text>
                 </Text>
               )
             }
