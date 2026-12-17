@@ -10,12 +10,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { startOfMonth, endOfMonth, format } from 'date-fns'
 import { getSupabase } from '@/lib/supabase/client'
 import { useUser } from '@/lib/user-context'
+import { DEFAULT_MIN_HOURS_MONTH } from '@/lib/reports/monthly-report'
+import { berlinDateKey } from '@/lib/time/berlin'
 
 export interface MonthlyTimeData {
   key: string             // 'YYYY-MM'
   label: string           // 'May 2026'
   actualHours: number
-  targetHours: number     // = profile.target_hours / 7 * working-days-in-month, approximation
+  targetHours: number     // = Mindeststunden/Monat of the employee (default 160)
   difference: number
   workingDays: number     // count of unique dates with net_hours > 0
 }
@@ -27,20 +29,23 @@ export function useTimeAccount(employeeId?: string) {
   const [loading, setLoading] = useState(true)
 
   const targetId = employeeId ?? session?.user?.id
-  const weeklyTarget = profile?.target_hours ?? 40
 
   const fetchData = useCallback(async () => {
     if (!profile?.organization_id || !targetId) { setLoading(false); return }
     setLoading(true)
-    const { data, error } = await supabase
-      .from('time_entries')
-      .select('date, net_hours')
-      .eq('organization_id', profile.organization_id)
-      .eq('employee_id', targetId)
-      // Ist = worked time: no planned placeholders, no Gastfahrten (spec §5).
-      .eq('is_planned', false)
-      .eq('is_gastfahrt', false)
-      .order('date', { ascending: false })
+    const [{ data, error }, prof] = await Promise.all([
+      supabase
+        .from('time_entries')
+        .select('date, net_hours')
+        .eq('organization_id', profile.organization_id)
+        .eq('employee_id', targetId)
+        // Ist = worked time: no planned placeholders, no Gastfahrten (spec §5).
+        .eq('is_planned', false)
+        .eq('is_gastfahrt', false)
+        .order('date', { ascending: false }),
+      // Target is the viewed employee's own Mindeststunden/Monat.
+      supabase.from('profiles').select('min_hours_month').eq('id', targetId).maybeSingle(),
+    ])
 
     if (error) {
       console.warn('[useTimeAccount] fetch failed:', error.message)
@@ -62,24 +67,30 @@ export function useTimeAccount(employeeId?: string) {
       if (h > 0) agg.dates.add(date)
     }
 
-    // Approximate target = weekly target × ~4.33 weeks per month. Good
-    // enough for a dashboard surfacing; the webapp does the same.
-    const targetPerMonth = (weeklyTarget * 52) / 12
+    // Target = Mindeststunden/Monat (default 160), fixed every month, same
+    // as the monthly statement and the webapp; months after the current
+    // German month get no target yet.
+    const rawMin = (prof.data as { min_hours_month: number | null } | null)?.min_hours_month
+    const minPerMonth = rawMin == null ? DEFAULT_MIN_HOURS_MONTH : Number(rawMin)
+    const currentMonthKey = berlinDateKey().slice(0, 7)
 
     const months: MonthlyTimeData[] = Array.from(aggregator.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([key, agg]) => ({
-        key,
-        label: format(new Date(`${key}-01`), 'MMMM yyyy'),
-        actualHours: Number(agg.hours.toFixed(2)),
-        targetHours: Number(targetPerMonth.toFixed(2)),
-        difference: Number((agg.hours - targetPerMonth).toFixed(2)),
-        workingDays: agg.dates.size,
-      }))
+      .map(([key, agg]) => {
+        const target = key > currentMonthKey ? 0 : minPerMonth
+        return {
+          key,
+          label: format(new Date(`${key}-01`), 'MMMM yyyy'),
+          actualHours: Number(agg.hours.toFixed(2)),
+          targetHours: Number(target.toFixed(2)),
+          difference: Number((agg.hours - target).toFixed(2)),
+          workingDays: agg.dates.size,
+        }
+      })
 
     setMonthlyData(months)
     setLoading(false)
-  }, [supabase, profile?.organization_id, targetId, weeklyTarget])
+  }, [supabase, profile?.organization_id, targetId])
 
   useEffect(() => { fetchData() }, [fetchData])
 

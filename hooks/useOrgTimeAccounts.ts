@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getSupabase } from '@/lib/supabase/client'
 import { useUser } from '@/lib/user-context'
+import { DEFAULT_MIN_HOURS_MONTH } from '@/lib/reports/monthly-report'
+import { berlinDateKey } from '@/lib/time/berlin'
 
 export interface OrgTimeAccount {
   employee_id: string
@@ -40,11 +42,11 @@ export function useOrganizationTimeAccounts() {
     // Responses are capped at 1000 rows — page through the year's entries
     // (a year of 20 drivers is already several thousand rows). Planned
     // placeholders don't count as worked time (same rule as the reports).
-    const entries: Array<{ employee_id: string; net_hours: number | null }> = []
+    const entries: Array<{ employee_id: string; date: string; net_hours: number | null }> = []
     for (let from = 0; from < 200000; from += 1000) {
       const { data: page, error } = await supabase
         .from('time_entries')
-        .select('id, employee_id, net_hours')
+        .select('id, employee_id, date, net_hours')
         .eq('organization_id', profile!.organization_id)
         .eq('is_planned', false)
         .eq('is_gastfahrt', false) // Gastfahrt is not working time (spec §5)
@@ -60,27 +62,30 @@ export function useOrganizationTimeAccounts() {
     }
     const { data: employees } = await supabase
       .from('profiles')
-      .select('id, full_name, target_hours')
+      .select('id, full_name, min_hours_month')
       .eq('organization_id', profile!.organization_id)
       .eq('is_internal', false) // internal test accounts never show (QA 20.11.)
       .eq('role', 'employee')
       .eq('is_active', true)
 
-    const sumByEmployee = new Map<string, number>()
+    // Worked hours per employee per month ('YYYY-MM').
+    const byEmployee = new Map<string, Map<string, number>>()
     for (const e of (entries ?? [])) {
-      sumByEmployee.set(
-        e.employee_id as string,
-        (sumByEmployee.get(e.employee_id as string) ?? 0) + (Number(e.net_hours) || 0),
-      )
+      const months = byEmployee.get(e.employee_id) ?? new Map<string, number>()
+      const key = String(e.date).slice(0, 7)
+      months.set(key, (months.get(key) ?? 0) + (Number(e.net_hours) || 0))
+      byEmployee.set(e.employee_id, months)
     }
+    const currentMonthKey = berlinDateKey().slice(0, 7)
 
     const rows: OrgTimeAccount[] = (employees ?? []).map((emp: any) => {
-      const actual = sumByEmployee.get(emp.id) ?? 0
-      // Year-to-date target: weekly target × weeks elapsed this year.
-      const now = new Date()
-      const start = new Date(`${now.getFullYear()}-01-01`)
-      const weeksElapsed = Math.max(1, Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24 * 7)))
-      const target = (Number(emp.target_hours) || 40) * weeksElapsed
+      // Year-to-date target: Mindeststunden/Monat (default 160) for every
+      // month with worked time up to the current month — the same months
+      // the employee's own time account counts (webapp rule too).
+      const minPerMonth = emp.min_hours_month == null ? DEFAULT_MIN_HOURS_MONTH : Number(emp.min_hours_month)
+      const months = Array.from((byEmployee.get(emp.id) ?? new Map<string, number>()).entries())
+      const actual = months.reduce((sum, [, h]) => sum + h, 0)
+      const target = months.filter(([key]) => key <= currentMonthKey).length * minPerMonth
       return {
         employee_id: emp.id,
         full_name: emp.full_name ?? '—',
