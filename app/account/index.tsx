@@ -251,7 +251,7 @@ function PersonnelView() {
             }
             icon={<TrendingUp size={14} color={C.emerald600} />}
             iconBg={C.emerald50}
-            hint={selected ? L('Lfd. Jahr', 'Year to date') : L('Sollstunden erreicht', 'Meeting target hours')}
+            hint={selected ? L('Pro Monat', 'Per month') : L('Sollstunden erreicht', 'Meeting target hours')}
           />
         </View>
 
@@ -308,7 +308,7 @@ function PersonnelView() {
                         {a.full_name}
                       </Text>
                       <Text style={{ fontSize: 12, color: C.slate400 }} numberOfLines={1}>
-                        {`${L('Soll', 'Target')}: ${a.target_hours.toFixed(1)}${hr} · ${a.actual_hours.toFixed(1)} ${L('Std. geleistet', 'hrs worked')}`}
+                        {`${L('Soll', 'Target')}: ${a.target_hours.toFixed(1)}${hr}/${L('Monat', 'mo')} · ${a.actual_hours.toFixed(1)} ${L('Std. geleistet', 'hrs worked')}`}
                       </Text>
                     </View>
                     <View style={{ marginLeft: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: positive ? C.emerald50 : C.red50 }}>

@@ -79,9 +79,9 @@ export function useOrganizationTimeAccounts() {
     const currentMonthKey = berlinDateKey().slice(0, 7)
 
     const rows: OrgTimeAccount[] = (employees ?? []).map((emp: any) => {
-      // Year-to-date target: Mindeststunden/Monat (default 160) for every
-      // month with worked time up to the current month — the same months
-      // the employee's own time account counts (webapp rule too).
+      // target_hours = Mindeststunden/Monat (default 160), shown per month
+      // like the webapp. The balance uses the year-to-date target: that value
+      // for every month with worked time up to the current month.
       const minPerMonth = emp.min_hours_month == null ? DEFAULT_MIN_HOURS_MONTH : Number(emp.min_hours_month)
       const months = Array.from((byEmployee.get(emp.id) ?? new Map<string, number>()).entries())
       const actual = months.reduce((sum, [, h]) => sum + h, 0)
@@ -89,7 +89,7 @@ export function useOrganizationTimeAccounts() {
       return {
         employee_id: emp.id,
         full_name: emp.full_name ?? '—',
-        target_hours: Number(target.toFixed(2)),
+        target_hours: minPerMonth,
         actual_hours: Number(actual.toFixed(2)),
         balance: Number((actual - target).toFixed(2)),
       }
