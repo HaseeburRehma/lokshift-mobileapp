@@ -109,7 +109,7 @@ export function renderMonatsnachweis(report: MonthlyReport): string {
     ['Arbeitstage', String(t.workingDays)],
     ['Sollstunden (Mindeststunden/Monat)', `${formatHours(t.targetHours, 'de')} Std.`],
     ['Arbeitszeit (ohne Gastfahrt)', `${formatHours(t.workHours, 'de')} Std.`],
-    ['Gastfahrt gesamt im Monat (separat)', `${formatHoursClock(t.gastfahrtHours)} Std.`],
+    ['Gastfahrt gesamt im Monat (separat)', `${formatHours(t.gastfahrtHours, 'de')} Std.`],
     ['Iststunden (nur Arbeitszeit)', `${formatHours(t.actualHours, 'de')} Std.`],
     ['Differenz Ist – Soll', `${formatSignedHours(t.differenceHours, 'de')} Std.`],
     ...t.surchargeLines.map((l) => [`Zuschlag ${l.label}`, `${formatHours(l.hours, 'de')} Std.`]),
@@ -125,7 +125,7 @@ export function renderMonatsnachweis(report: MonthlyReport): string {
       ]
   if (t.gastfahrtHours > 0) {
     const gw = wageSummary(t, 'de', 'guest')
-    payBlock.push([`Gastfahrt (${formatHoursClock(t.gastfahrtHours)} Std.${gw ? ` × ${gw}` : ''})`, t.gastfahrtAmount == null ? 'Gastfahrt-Stundenlohn fehlt' : formatEuro(t.gastfahrtAmount, 'de')])
+    payBlock.push([`Gastfahrt (${formatHours(t.gastfahrtHours, 'de')} Std.${gw ? ` × ${gw}` : ''})`, t.gastfahrtAmount == null ? 'Gastfahrt-Stundenlohn fehlt' : formatEuro(t.gastfahrtAmount, 'de')])
   }
   const euroBlock = [
     ...payBlock,
@@ -160,7 +160,7 @@ export function renderMonatsnachweis(report: MonthlyReport): string {
   <table class="grid">
     <thead><tr><th>Datum</th><th>Tag</th><th>Beginn</th><th>Ende</th><th>Pause (Min.)</th><th>Arbeitszeit (Std.)</th><th>Gastfahrt gesamt</th><th>Spesen (€)</th><th>Übernachtung</th><th>Nacht 25 %</th><th>Nacht 40 %</th><th>Sonntag 50 %</th><th>Feiertag 50 %</th><th>25./26.12. 150 %</th><th>31.12. 125 %</th><th>Status / Bemerkung</th></tr></thead>
     <tbody>${rows.join('')}</tbody>
-    <tfoot><tr><td class="l" colspan="5">Summe</td><td>${formatHours(t.workHours, 'de')}</td><td>${formatHoursClock(t.gastfahrtHours)}</td><td>${formatHours(t.spesenFromEntries, 'de')}</td><td>${t.overnightCount}× ja</td><td>${formatHours(t.night25, 'de')}</td><td>${formatHours(t.night40, 'de')}</td><td>${formatHours(t.sunday, 'de')}</td><td>${formatHours(t.holiday, 'de')}</td><td>${formatHours(t.christmas, 'de')}</td><td>${formatHours(t.newYearsEve, 'de')}</td><td></td></tr></tfoot>
+    <tfoot><tr><td class="l" colspan="5">Summe</td><td>${formatHours(t.workHours, 'de')}</td><td>${formatHours(t.gastfahrtHours, 'de')}</td><td>${formatHours(t.spesenFromEntries, 'de')}</td><td>${t.overnightCount}× ja</td><td>${formatHours(t.night25, 'de')}</td><td>${formatHours(t.night40, 'de')}</td><td>${formatHours(t.sunday, 'de')}</td><td>${formatHours(t.holiday, 'de')}</td><td>${formatHours(t.christmas, 'de')}</td><td>${formatHours(t.newYearsEve, 'de')}</td><td></td></tr></tfoot>
   </table>
   <div class="blocks">${block('Monatssummen – Stunden', hoursBlock)}${block('Beträge in Euro', euroBlock)}</div>
   <div class="legend">${legend.map((l) => `<div>${esc(l)}</div>`).join('')}</div>
@@ -177,8 +177,8 @@ function overviewTable(firstCol: string, rows: OverviewRow[], totals: OverviewTo
   const diff = (n: number | null) => (n == null ? '–' : formatSignedHours(n, 'de'))
   return `<table class="grid">
     <thead><tr><th>${firstCol}</th><th>Soll (Std.)</th><th>Arbeitszeit (Std.)</th><th>Gastfahrt gesamt</th><th>Ist (Std.)</th><th>Differenz (Std.)</th><th>Urlaub (Tage)</th><th>Krank (Tage)</th><th>Arbeitstage</th><th>Offene Einträge</th><th>Fehlerhafte Einträge</th></tr></thead>
-    <tbody>${rows.map((r) => `<tr><td class="l">${esc(r.label)}</td><td>${v(r.targetHours)}</td><td>${v(r.workHours)}</td><td>${formatHoursClock(r.gastfahrtHours)}</td><td>${v(r.actualHours)}</td><td>${diff(r.differenceHours)}</td><td>${r.vacationDays}</td><td>${r.sickDays}</td><td>${r.workingDays}</td><td class="${r.openEntries ? 'warn' : ''}">${r.openEntries}</td><td class="${r.issueCount ? 'err' : ''}">${r.issueCount}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td class="l">${totalsLabel}</td><td>${v(totals.targetHours)}</td><td>${v(totals.workHours)}</td><td>${formatHoursClock(totals.gastfahrtHours)}</td><td>${v(totals.actualHours)}</td><td>${diff(totals.differenceHours)}</td><td>${totals.vacationDays}</td><td>${totals.sickDays}</td><td>${totals.workingDays}</td><td>${totals.openEntries}</td><td>${totals.issueCount}</td></tr></tfoot>
+    <tbody>${rows.map((r) => `<tr><td class="l">${esc(r.label)}</td><td>${v(r.targetHours)}</td><td>${v(r.workHours)}</td><td>${v(r.gastfahrtHours)}</td><td>${v(r.actualHours)}</td><td>${diff(r.differenceHours)}</td><td>${r.vacationDays}</td><td>${r.sickDays}</td><td>${r.workingDays}</td><td class="${r.openEntries ? 'warn' : ''}">${r.openEntries}</td><td class="${r.issueCount ? 'err' : ''}">${r.issueCount}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td class="l">${totalsLabel}</td><td>${v(totals.targetHours)}</td><td>${v(totals.workHours)}</td><td>${v(totals.gastfahrtHours)}</td><td>${v(totals.actualHours)}</td><td>${diff(totals.differenceHours)}</td><td>${totals.vacationDays}</td><td>${totals.sickDays}</td><td>${totals.workingDays}</td><td>${totals.openEntries}</td><td>${totals.issueCount}</td></tr></tfoot>
   </table>`
 }
 

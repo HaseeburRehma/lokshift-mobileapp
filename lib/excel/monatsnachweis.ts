@@ -14,7 +14,7 @@ import { wageSummary, type MonthlyReport } from '@/lib/reports/monthly-report'
 import { surchargeLegend } from '@/lib/time/zuschlag'
 import { stateName } from '@/lib/time/holidays'
 import type { MonthOverview, MultiMonthReport, OverviewRow, OverviewTotals } from '@/lib/reports/overview-report'
-import { formatDateDE, formatHoursLong, formatHoursClock, formatTimeOfDay } from '@/lib/time/format'
+import { formatDateDE, formatHours, formatHoursLong, formatTimeOfDay } from '@/lib/time/format'
 import { localDateKey, shiftIssueLabel } from '@/lib/time/shift-hours'
 
 type Cell = string | number | XLSX.CellObject
@@ -73,7 +73,7 @@ function monatsnachweisSheet(report: MonthlyReport): XLSX.WorkSheet {
   rows.push([])
   const headerRow = rows.length
   rows.push([
-    'Datum', 'Tag', 'Beginn', 'Ende', 'Pause (Min.)', 'Arbeitszeit (Std.)', 'Gastfahrt gesamt (h:mm)', 'Spesen (€)',
+    'Datum', 'Tag', 'Beginn', 'Ende', 'Pause (Min.)', 'Arbeitszeit (Std.)', 'Gastfahrt gesamt', 'Spesen (€)',
     'Übernachtung', 'Nacht 25 % (Std.)', 'Nacht 40 % (Std.)', 'Sonntag 50 % (Std.)', 'Feiertag 50 % (Std.)', '25./26.12. 150 % (Std.)', '31.12. ab 12 Uhr 125 % (Std.)', 'Status / Bemerkung',
   ])
 
@@ -115,7 +115,7 @@ function monatsnachweisSheet(report: MonthlyReport): XLSX.WorkSheet {
   }
 
   rows.push([
-    'Summe', '', '', '', '', num(t.workHours, HOURS), num(t.gastfahrtHours / 24, CLOCK), num(t.spesenFromEntries, EURO),
+    'Summe', '', '', '', '', num(t.workHours, HOURS), num(t.gastfahrtHours, HOURS), num(t.spesenFromEntries, EURO),
     `${t.overnightCount}× ja`, num(t.night25, HOURS), num(t.night40, HOURS), num(t.sunday, HOURS), num(t.holiday, HOURS), num(t.christmas, HOURS), num(t.newYearsEve, HOURS), '',
   ])
   rows.push([])
@@ -127,7 +127,7 @@ function monatsnachweisSheet(report: MonthlyReport): XLSX.WorkSheet {
   line('Arbeitstage', t.workingDays)
   line('Sollstunden (Mindeststunden/Monat)', t.targetHours, HOURS)
   line('Arbeitszeit (ohne Gastfahrt)', t.workHours, HOURS)
-  line('Gastfahrt gesamt im Monat (separat)', t.gastfahrtHours / 24, CLOCK)
+  line('Gastfahrt gesamt im Monat (separat)', t.gastfahrtHours, HOURS)
   line('Iststunden (nur Arbeitszeit)', t.actualHours, HOURS)
   line('Differenz Ist – Soll', t.differenceHours, HOURS)
   for (const l of t.surchargeLines) line(`Zuschlag ${l.label}`, l.hours, HOURS)
@@ -146,7 +146,7 @@ function monatsnachweisSheet(report: MonthlyReport): XLSX.WorkSheet {
   }
   if (t.gastfahrtHours > 0) {
     const gw = wageSummary(t, 'de', 'guest')
-    line(`Gastfahrt (${formatHoursClock(t.gastfahrtHours)} Std.${gw ? ` × ${gw}` : ''})`, t.gastfahrtAmount ?? 'Gastfahrt-Stundenlohn fehlt', EURO)
+    line(`Gastfahrt (${formatHours(t.gastfahrtHours, 'de')} Std.${gw ? ` × ${gw}` : ''})`, t.gastfahrtAmount ?? 'Gastfahrt-Stundenlohn fehlt', EURO)
   }
   for (const l of t.spesen) line(`Spesen: ${l.count} × ${l.label}`, l.amount, EURO)
   if (t.perDiemClaims.count) line(`Spesenanträge (${t.perDiemClaims.count})`, t.perDiemClaims.amount, EURO)
@@ -184,14 +184,14 @@ function overviewSheet(title: string, subtitle: string, firstCol: string, rows: 
   const out: Cell[][] = [[title], [subtitle], []]
   const headerRow = out.length
   out.push([
-    firstCol, 'Soll (Std.)', 'Arbeitszeit (Std.)', 'Gastfahrt gesamt (h:mm)', 'Ist (Std.)', 'Differenz (Std.)',
+    firstCol, 'Soll (Std.)', 'Arbeitszeit (Std.)', 'Gastfahrt gesamt (Std.)', 'Ist (Std.)', 'Differenz (Std.)',
     'Urlaub (Tage)', 'Krank (Tage)', 'Arbeitstage', 'Offene Einträge', 'Fehlerhafte Einträge',
     'Nacht 25 % (Std.)', 'Nacht 40 % (Std.)', 'Sonntag 50 % (Std.)', 'Feiertag 50 % (Std.)', '25./26.12. 150 % (Std.)', '31.12. 125 % (Std.)',
     'Zuschläge (€)', 'Gastfahrt (€)', 'Spesen (€)', 'Sonderzahlungen (€)',
   ])
   const put = (label: string, r: OverviewTotals) =>
     out.push([
-      label, num(r.targetHours, HOURS), num(r.workHours, HOURS), num(r.gastfahrtHours / 24, CLOCK), num(r.actualHours, HOURS),
+      label, num(r.targetHours, HOURS), num(r.workHours, HOURS), num(r.gastfahrtHours, HOURS), num(r.actualHours, HOURS),
       num(r.differenceHours, HOURS), r.vacationDays, r.sickDays, r.workingDays, r.openEntries, r.issueCount,
       num(r.night25, HOURS), num(r.night40, HOURS), num(r.sunday, HOURS), num(r.holiday, HOURS), num(r.christmas, HOURS), num(r.newYearsEve, HOURS),
       r.surchargeTotal == null ? 'kein Lohn' : num(r.surchargeTotal, EURO),
